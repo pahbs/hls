@@ -260,7 +260,7 @@ canvas { display: block; width: 100%; height: auto; border-radius: 8px; backgrou
   <span class="month" id="month"></span>
   <label id="groupWrap">Constellation <select id="group" aria-label="Constellation"></select></label>
   <label>Show <select id="view" aria-label="Show"><option value="month">This month</option><option value="total">Running total</option></select></label>
-  <label>Count <select id="metric" aria-label="Count"><option value="n">Observed days</option><option value="days">Clear days</option></select></label>
+  <label>Count <select id="metric" aria-label="Count"><option value="n">Observations from all days</option><option value="days">Observations from clear days</option></select></label>
   <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Month"></div>
 </div>
 <div class="answer" id="answer"></div>
@@ -575,8 +575,8 @@ function render() {
     tile(m.obs ? `${d1(m.mask_days / m.obs)} days` : '–', 'revisit (days between observations)'));
   $('mapTitle').textContent = state.view === 'month' ? `HLS ${units(t)}, ${label(t, i)}` : `HLS ${units(t)}, summed up to ${label(t, i)}`;
   $('mapNote').textContent = !t.days && missing ? 'This month has not been counted yet: it is being added.'
-    : t.days && missing ? (G().totals[i].pending ? 'This month has not been counted yet: it is being added.' : 'No clear masks for this month (2018 and 2021 are missing so far): switch Count to Observed days.')
-    : state.metric === 'days' && !t.days ? 'Clear days are not available yet, so it shows observed days.'
+    : t.days && missing ? (G().totals[i].pending ? 'This month has not been counted yet: it is being added.' : 'No clear masks for this month (2018 and 2021 are missing so far): switch Count to Observations from all days.')
+    : state.metric === 'days' && !t.days ? 'Observations from clear days are not available yet, so it shows observations from all days.'
     : t.days ? `The days a pixel was observed clear (Landsat or Sentinel-2), averaged over the land pixels in each cell. Point at a ${t.cell}° cell for its value.`
     : `The days a pixel was observed (Landsat or Sentinel-2, clear or not), averaged over the land pixels in each cell. Point at a ${t.cell}° cell for its value.`;
   drawMap(); updateGlobe(); renderLegend(t); renderTimeline(t); renderTable(t);
@@ -641,7 +641,7 @@ function show() {
     return;
   }
   prepare(g0); prepare(t); render();   // the observed days set the color limits for both counts
-  const entries = [['A cell shows', `The mean, over the land pixels in a ${t.cell}° square, of the days in the month on which a pixel was observed (Count: Observed days) or observed clear (Count: Clear days). 0 to 31.`],
+  const entries = [['A cell shows', `The mean, over the land pixels in a ${t.cell}° square, of the days in the month on which a pixel was observed (Count: Observations from all days) or observed clear (Count: Observations from clear days). 0 to 31.`],
     ['Observed', 'Any HLS observation that day, from Landsat 8 / 9 (L30) or Sentinel-2 (S30), whatever the cloud. Landsat and Sentinel-2 are counted together.'],
     ['Clear', 'An observation that day with the pixel clear of cloud, per the daily clear masks. 2018 and 2021 have no clear masks yet.'],
     ['Land', 'Every pixel HLS observed at least once, 2013–2025.'],
