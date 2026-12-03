@@ -129,6 +129,9 @@ button.action { font: inherit; font-size: 13px; padding: 4px 11px; border-radius
 [hidden] { display: none !important; }
 .timeline:focus-visible { outline: 2px solid var(--series); }
 .timeline svg text { font-size: 11px; }
+.tl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11.5px; color: var(--ink-2); margin-top: 2px; }
+.tl-key span { display: inline-flex; align-items: center; gap: 6px; }
+.tl-sw { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
 .tabs .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .tabs button[aria-selected="true"] { color: var(--ink); }
 button.play { min-width: 84px; }
@@ -439,8 +442,12 @@ function renderLegend(t) {
 }
 function renderTimeline(t) {
   const w = 1200, h = 100, top = 32, base = h - 20, n = t.totals.length, bw = w / n, i0 = state.per[t.key], view = state.view;
-  const values = view === 'month' ? t.totals.map(m => m.n) : t.totals.reduce((a, m) => (a.push((a[a.length - 1] || 0) + m.n), a), []);
-  const max = Math.max(1, ...values), y = v => base - (base - top) * v / max, cx = i => i * bw + bw / 2;
+  // clear days are a subset of all observed days: both on one scale, clear drawn inside all (no clear masks: all only)
+  const run = a => a.reduce((s, v) => (s.push((s[s.length - 1] || 0) + (v || 0)), s), []);
+  const obsM = G().totals.map(m => m.obs ?? m.n), clearM = G().totals.map(m => m.clear_ok ? m.clear : null);
+  const obsV = view === 'month' ? obsM : run(obsM), clearV = view === 'month' ? clearM : run(clearM);
+  const values = t.days ? clearV : obsV;   // the Count picked: its value is marked and labeled
+  const max = Math.max(1, ...obsV), y = v => base - (base - top) * v / max, cx = i => i * bw + bw / 2;
   const root = svg('svg', {viewBox: `0 0 ${w} ${h}`, width: '100%', 'aria-hidden': 'true'});
   // where each satellite began contributing: a dotted line behind the bars (seen only above them), a dot and a short name
   // in a strip of their own above the month's label
@@ -450,14 +457,19 @@ function renderTimeline(t) {
     root.append(svg('circle', {cx: x, cy: 8, r: 2.5, fill: 'var(--ink-3)'}));
     root.append(svg('text', {x: x + 5, y: 11.5, style: 'font-size:10px;fill:var(--ink-3);letter-spacing:.02em', text: SHORT[s] || s}));
   });
-  if (view === 'month') {
-    values.forEach((v, i) => root.append(svg('rect', {x: i * bw + 1, y: y(v), width: Math.max(1, bw - 2), height: base - y(v),
-      fill: i === i0 ? 'var(--series)' : 'var(--muted-mark)'})));   // only the month on the map: this view is not cumulative
+  if (view === 'month') {   // only the month on the map is in color: this view is not cumulative
+    obsV.forEach((v, i) => root.append(svg('rect', {x: i * bw + 1, y: y(v), width: Math.max(1, bw - 2), height: base - y(v),
+      fill: i === i0 ? 'var(--series)' : 'var(--muted-mark)', opacity: i === i0 ? .35 : 1})));
+    clearV.forEach((v, i) => { if (v != null) root.append(svg('rect', {x: i * bw + 1, y: y(v), width: Math.max(1, bw - 2), height: base - y(v),
+      fill: i === i0 ? 'var(--series)' : 'var(--ink-3)', opacity: i === i0 ? 1 : .55})); });
   } else {
-    const line = k => values.slice(0, k + 1).map((v, i) => `${i ? 'L' : 'M'}${cx(i)},${y(v)}`).join('');
-    root.append(svg('path', {d: `${line(n - 1)}L${cx(n - 1)},${base}L${cx(0)},${base}Z`, fill: 'var(--muted-mark)', opacity: .45}));
-    root.append(svg('path', {d: `${line(i0)}L${cx(i0)},${base}L${cx(0)},${base}Z`, fill: 'var(--check)'}));
-    root.append(svg('path', {d: line(i0), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2}));
+    const line = (vals, k) => vals.slice(0, k + 1).map((v, i) => `${i ? 'L' : 'M'}${cx(i)},${y(v)}`).join('');
+    const area = (vals, k) => `${line(vals, k)}L${cx(k)},${base}L${cx(0)},${base}Z`;
+    root.append(svg('path', {d: area(obsV, n - 1), fill: 'var(--muted-mark)', opacity: .45}));
+    root.append(svg('path', {d: area(clearV, n - 1), fill: 'var(--ink-3)', opacity: .3}));
+    root.append(svg('path', {d: area(obsV, i0), fill: 'var(--series)', opacity: .3}));
+    root.append(svg('path', {d: area(clearV, i0), fill: 'var(--series)', opacity: .75}));
+    root.append(svg('path', {d: line(values, i0), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2}));
   }
   const gap = t.totals.findIndex(m => m.month >= t.fetched_from);   // months before this are not fetched yet
   if (gap > 0) {
@@ -480,7 +492,10 @@ function renderTimeline(t) {
     : view === 'month' ? `${d1(v0)} ${units(t)}${t.days ? ` of ${d1(m0.obs)} observed` : m0.clear_ok ? ` (${d1(m0.clear)} clear)` : ''}`
     : `${d1(v0)} ${units(t)} so far`;
   root.append(svg('text', {x: right ? x0 - 8 : x0 + 8, y: top - 6, 'text-anchor': right ? 'end' : 'start', style: 'fill:var(--ink);font-weight:600', text}));
-  const box = $('timeline'); box.replaceChildren(root);
+  const sw = (fill, op) => el('i', {class: 'tl-sw', style: `background:${fill};opacity:${op}`});
+  const key = el('div', {class: 'tl-key'}, el('span', {}, sw('var(--muted-mark)', 1), 'Observations from all days'),
+    el('span', {}, sw('var(--ink-3)', .55), 'Observations from clear days, inside (none where clear masks are missing)'));
+  const box = $('timeline'); box.replaceChildren(root, key);
   box.setAttribute('aria-valuemin', 0); box.setAttribute('aria-valuemax', n - 1); box.setAttribute('aria-valuenow', i0);
   box.setAttribute('aria-valuetext', `${label(t, i0)}: ${text}`);
 }
